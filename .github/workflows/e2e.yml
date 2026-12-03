@@ -57,3 +57,42 @@ jobs:
       - name: Stop containers
         if: always()
         run: docker compose -f docker/docker-compose.yml --profile demo down --remove-orphans
+
+  native-cpp-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: frankwang98/ROS2Drive
+          # Pin the reviewed C++ protocol; update this intentionally with protocol changes.
+          ref: 758ad843d6f7fcbcd449559d9be837aba86f88ff
+          path: ros2drive-native
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build native C++ runtime
+        run: |
+          cmake -S ros2drive-native/native -B native-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build native-build --target ros2drive_live --parallel 2
+      - name: Start broker and backend without a mock robot
+        run: bash scripts/run_cloud.sh
+      - name: Verify native telemetry, navigation result and cancellation
+        run: |
+          python3 -m pip install paho-mqtt==2.1.0
+          python3 -u gateway/native_runtime_bridge.py \
+            --runner native-build/ros2drive_live --robot-id native-ci \
+            --scenario port_transport >native-bridge.log 2>&1 &
+          bridge_pid=$!
+          trap 'kill "$bridge_pid" 2>/dev/null || true' EXIT
+          python3 scripts/verify_native_e2e.py
+      - name: Show logs on failure
+        if: failure()
+        run: |
+          if test -f native-bridge.log; then tail -n 200 native-bridge.log; fi
+          docker compose -f docker/docker-compose.yml logs --tail=200
+      - name: Stop containers
+        if: always()
+        run: docker compose -f docker/docker-compose.yml --profile demo down --remove-orphans

@@ -8,7 +8,7 @@ POST /api/v2/robots/{robot_id}/missions endpoint.
 
 ## Start (trusted local machine/network)
 
-1. Build ROS2Drive branch feat/cross-platform-studio:
+1. Build ROS2Drive from a revision that contains the native Studio runtime:
 
        cmake -S ../ROS2Drive/native -B ../ROS2Drive/build-native
        cmake --build ../ROS2Drive/build-native -j
@@ -23,7 +23,12 @@ POST /api/v2/robots/{robot_id}/missions endpoint.
          --scenario port_transport
 
 5. Open http://localhost:8000/dashboard/ , choose connected mode, backend
-   http://localhost:8000 and robot car01. Dispatch a FollowRoute mission.
+   http://localhost:8000 and robot car01. Select the same scenario as the bridge
+   (Port Transport / 港口运输 for the command above).
+6. The C++ runner starts with the scenario's default mission already active, so
+   **Dispatch** is initially disabled. Use **Cancel** (取消任务) and wait until the
+   dashboard shows the canceled state. Then click **Dispatch** (下发任务) and check
+   that a new mission ID appears alongside live vehicle status.
 
 No ROS2 is required for this native mode. The bridge owns the subprocess and
 serializes its commands through stdin. C++ continues to own simulation, planning
@@ -34,4 +39,19 @@ authentication/TLS before any external deployment.
 Known limitations: navigation and cancellation use the C++ mission manager, but
 Cloud scene maps are not automatically synchronized with native scenario geometry.
 Select matching scenario/routes; pause and emergency stop are supported by the
-native engine. End-to-end broker/browser verification is still required.
+native engine.
+
+## Native MQTT smoke test
+
+The Cloud MQTT E2E workflow has a separate native job. It starts the broker and
+backend without the mock robot, builds the pinned ROS2Drive C++ runtime, then
+checks heartbeat and odometry, a successful FollowRoute task, and cancellation
+through the Cloud API and MQTT. It does not test browser rendering or multi-robot
+dispatch.
+
+For a local run with a freshly started Port Transport bridge, use the same robot
+ID as the bridge:
+
+```bash
+python3 scripts/verify_native_e2e.py --robot-id car01
+```
